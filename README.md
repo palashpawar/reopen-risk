@@ -1,6 +1,6 @@
 # Reopen Risk
 
-**Live:** _link coming after deploy_ · Built for Long Tail, the CoinGecko API hackathon on Solana (Trading & Financial Markets track).
+**Live:** https://reopen-risk.vercel.app · Built for Long Tail, the CoinGecko API hackathon on Solana (Trading & Financial Markets track).
 
 Tokenized stocks like NVDAx trade on Solana around the clock, but the real stock market doesn't. When news breaks over a weekend, the first people to trade on it in Monday's pre-market are trading against the pool's liquidity providers. I wanted to know how much that costs LPs. So I pulled every swap in the NVDAx, TSLAx and SPYx Raydium pools during US pre-market hours since each pool launched, and measured LP profit trade by trade.
 
