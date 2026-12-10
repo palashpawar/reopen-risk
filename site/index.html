@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reopen Risk: what xStock LPs pay when US markets reopen</title>
+<style>
+:root { color-scheme: light; --bg: #fff; --fg: #191919; --muted: #666; --grid: #e8e8e8; --card: #f5f5f5; --s1: #257de0; --s2: #f47230; }
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --bg: #191919; --fg: #efefef; --muted: #9c9c9c; --grid: #303030; --card: #222; --s1: #338ced; --s2: #e76624; }
+}
+body { font: 15px/1.5 system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg); max-width: 920px; margin: 0 auto; padding: 28px 18px 60px; }
+h1 { font-size: 28px; margin: 0 0 4px; }
+h2 { font-size: 18px; margin: 36px 0 8px; }
+p, li { max-width: 70ch; }
+a { color: inherit; }
+.muted, figcaption, .note { color: var(--muted); font-size: 13px; }
+.num, td { font-variant-numeric: tabular-nums; }
+.pools { display: flex; gap: 8px; margin: 20px 0 16px; }
+.pools button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--grid); background: var(--bg); color: var(--fg); cursor: pointer; }
+.pools button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tile { background: var(--card); border-radius: 10px; padding: 12px 14px; }
+.tile b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+figure { margin: 20px 0 0; position: relative; }
+svg { width: 100%; height: auto; display: block; overflow: visible; }
+svg text { fill: var(--muted); font-size: 12px; }
+svg .lbl { fill: var(--fg); font-size: 13px; }
+.legend { display: flex; gap: 18px; font-size: 13px; margin-bottom: 6px; }
+.key { display: inline-block; width: 16px; height: 2px; vertical-align: middle; margin-right: 6px; }
+#tip { position: absolute; pointer-events: none; background: var(--bg); border: 1px solid var(--grid); border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 2px 8px #0002; display: none; white-space: nowrap; }
+#tip strong { font-variant-numeric: tabular-nums; }
+#plot:focus { outline: none; }
+#plot:focus-visible { outline: 2px solid var(--s1); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 13px; }
+td.r, th.r { text-align: right; }
+input { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--grid); background: var(--bg); color: var(--fg); width: 160px; }
+details { margin-top: 28px; }
+summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Reopen Risk</h1>
+<p>Liquidity providers in Solana's tokenized-stock pools take the other side of every trade, including the first ones after a weekend of news. This page uses every on-chain trade since each pool launched to measure what US pre-market hours cost them, split into the first pre-market after the weekend and the rest of the week.</p>
+
+<div class="pools" role="group" aria-label="Pool"></div>
+<div class="tiles" id="tiles"></div>
+
+<figure>
+  <div class="legend" id="legend"></div>
+  <svg id="chart" viewBox="0 0 860 340" role="img" aria-labelledby="cap"></svg>
+  <div id="tip" role="status"></div>
+  <figcaption id="cap"></figcaption>
+  <p class="note">Trades and minute prices: <a href="https://www.coingecko.com/en/api/">Powered by CoinGecko API</a>. Fee split read from the pool's Raydium CLMM config account on Solana.</p>
+</figure>
+
+<h2>Your exposure</h2>
+<p><label for="liq">Liquidity you provide in <span id="pname"></span>, in USD:</label> <input id="liq" type="number" min="0" step="1000" value="50000"></p>
+<table id="calc"></table>
+<p class="note" id="calcnote"></p>
+
+<h2>The worst week-starts</h2>
+<table id="worst"></table>
+
+<h2>How it's measured</h2>
+<ul>
+  <li><b>Trades.</b> Every swap in the pool between 4:00 and 9:30 ET on each US trading day since launch, from CoinGecko's on-chain <code>trades/range</code> endpoint, and the minute candles from <code>ohlcv/minute</code>.</li>
+  <li><b>LP profit per trade.</b> The pool's LPs took the other side at the fill price. Each fill is marked to the price 15 minutes later: profit = side × (fill − price 15 min later) ÷ fill, minus the protocol's share of the fee. Fills already include the 10 bps fee; LPs keep 84% of it, read from the pool's on-chain AmmConfig account.</li>
+  <li><b>Week-start</b> is the first trading day after the weekend: Monday, or Tuesday after a Monday holiday.</li>
+  <li><b>What failed.</b> Before looking at the long history I set a rule: the week-start pre-market should lose money in at least 70% of weeks. It doesn't (NVDAx 55%, TSLAx 48%). The losses come from a handful of weekends, so this page sizes the risk instead of predicting it.</li>
+  <li><b>Caveats.</b> Most of the loss is from October onward; SPYx shows almost none. A 15-minute markout is not an LP's booked P&L: it ignores hedging, rebalancing and where a position's range sits.</li>
+</ul>
+
+<details>
+  <summary>Every trading day, as a table</summary>
+  <table id="all"></table>
+</details>
+
+<p class="note" style="margin-top:36px">Data: <a href="https://www.coingecko.com/en/api/">Powered by CoinGecko API</a> · Built <span id="built"></span> · Research tool, not investment advice.</p>
+
+<script>
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const W = 860, H = 340, M = { l: 64, r: 100, t: 18, b: 30 };
+let D, pool = 'NVDAx', pts = [], X, Y;
+
+const svg = (tag, attrs, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const el = (tag, text, parent) => {
+  const e = document.createElement(tag);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const usd = v => {
+  const a = Math.abs(v), s = v < -0.005 ? '−' : v > 0.005 ? '+' : '';
+  const n = a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e4 ? (a / 1e3).toFixed(1) + 'k'
+    : a >= 100 ? Math.round(a).toLocaleString('en-US') : a.toFixed(2);
+  return s + '$' + n;
+};
+const date = (d, year) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US',
+  { month: 'short', day: 'numeric', ...(year && { year: 'numeric' }), timeZone: 'UTC' });
+const bps = (p, v) => (p / v * 1e4).toFixed(1).replace('-', '−') + ' bps';
+const sum = a => a.reduce((t, x) => t + x, 0);
+const pct = (a, q) => {  // linear-interpolated quantile
+  const s = [...a].sort((x, y) => x - y), i = q * (s.length - 1), lo = Math.floor(i);
+  return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo);
+};
+const rows = (table, head, body) => {
+  table.replaceChildren();
+  const tr = el('tr', null, el('thead', null, table));
+  head.forEach(h => { const th = el('th', h.replace(/^>/, ''), tr); if (h[0] === '>') th.className = 'r'; });
+  const tb = el('tbody', null, table);
+  body.forEach(r => {
+    const row = el('tr', null, tb);
+    r.forEach((c, i) => {
+      const td = el('td', null, row);
+      if (head[i][0] === '>') td.className = 'r';
+      c instanceof Node ? td.appendChild(c) : td.textContent = c;
+    });
+  });
+};
+
+fetch('data.json').then(r => r.json()).then(d => {
+  D = d;
+  if (location.hash.slice(1) in d.pools) pool = location.hash.slice(1);
+  $('built').textContent = date(d.built, true);
+  const bar = document.querySelector('.pools');
+  for (const name in d.pools) {
+    const b = el('button', name, bar);
+    b.onclick = () => { pool = name; history.replaceState(null, '', '#' + name); render(); };
+  }
+  $('liq').oninput = calc;
+  render();
+});
+
+function render() {
+  const P = D.pools[pool];
+  document.querySelectorAll('.pools button').forEach(b => b.setAttribute('aria-pressed', b.textContent === pool));
+  $('pname').textContent = pool;
+  const wk = P.days.filter(x => x[1]), rest = P.days.filter(x => !x[1]);
+  const worst = Object.keys(P.worst_trades);
+  const worstSum = sum(wk.filter(x => worst.includes(x[0])).map(x => x[2]));
+
+  // tiles
+  const tiles = $('tiles'); tiles.replaceChildren();
+  [[usd(sum(wk.map(x => x[2]))), `Week-start pre-market, ${wk.length} weeks`],
+   [usd(sum(rest.map(x => x[2]))), `Tue–Fri pre-market, ${rest.length} days`],
+   [usd(worstSum), `5 worst week-starts. The other ${wk.length - 5}: ${usd(sum(wk.map(x => x[2])) - worstSum)}`]]
+    .forEach(([v, l]) => { const t = el('div', null, tiles); t.className = 'tile'; el('b', v, t); el('span', l, t).className = 'muted'; });
+
+  // chart: cumulative LP profit for each group
+  let a = 0, b = 0;
+  pts = P.days.map(([d, first, pnl, vol]) => (first ? b += pnl : a += pnl, { d, first, pnl, vol, a, b, t: Date.parse(d) }));
+  const lo = Math.min(0, ...pts.map(p => Math.min(p.a, p.b))), hi = Math.max(0, ...pts.map(p => Math.max(p.a, p.b)));
+  const raw = (hi - lo) / 5, mag = 10 ** Math.floor(Math.log10(raw)), step = mag * ([1, 2, 5, 10].find(k => k * mag >= raw));
+  const y0 = Math.floor(lo / step) * step, y1 = Math.ceil(hi / step) * step;
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  X = t => M.l + (t - t0) / (t1 - t0) * (W - M.l - M.r);
+  Y = v => M.t + (y1 - v) / (y1 - y0) * (H - M.t - M.b);
+  const c = $('chart'); c.replaceChildren();
+  for (let v = y0; v <= y1 + 1e-9; v += step) {
+    svg('line', { x1: M.l, x2: W - M.r, y1: Y(v), y2: Y(v), stroke: v === 0 ? 'var(--muted)' : 'var(--grid)', 'stroke-width': 1 }, c);
+    svg('text', { x: M.l - 8, y: Y(v) + 4, 'text-anchor': 'end' }, c).textContent = v === 0 ? '$0' : (v < 0 ? '−' : '+') + '$' + (Math.abs(v) >= 1000 ? Math.abs(v) / 1000 + 'k' : Math.abs(v));
+  }
+  for (let m = new Date(t0); m <= t1; m.setUTCMonth(m.getUTCMonth() + 1)) {
+    m.setUTCDate(1);
+    if (m < t0) continue;
+    svg('text', { x: X(+m), y: H - 8, 'text-anchor': 'middle' }, c).textContent =
+      m.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC', ...(m.getUTCMonth() === 0 && { year: 'numeric' }) });
+  }
+  const line = (k, col) => svg('path', { d: 'M' + pts.map(p => X(p.t).toFixed(1) + ',' + Y(p[k]).toFixed(1)).join('L'),
+    fill: 'none', stroke: col, 'stroke-width': 2, 'stroke-linejoin': 'round' }, c);
+  line('a', 'var(--s1)'); line('b', 'var(--s2)');
+  // direct labels at the line ends, nudged apart if they collide
+  const last = pts[pts.length - 1];
+  let ya = Y(last.a) + 4, yb = Y(last.b) + 4;
+  if (Math.abs(ya - yb) < 16) { const mid = (ya + yb) / 2, s = ya < yb ? -8 : 8; ya = mid + s; yb = mid - s; }
+  svg('text', { x: W - M.r + 8, y: ya, class: 'lbl' }, c).textContent = 'Tue–Fri ' + usd(last.a);
+  svg('text', { x: W - M.r + 8, y: yb, class: 'lbl' }, c).textContent = 'Week-start ' + usd(last.b);
+  // worst week-starts, numbered to match the table
+  worst.forEach((d, i) => {
+    const p = pts.find(p => p.d === d);
+    svg('circle', { cx: X(p.t), cy: Y(p.b), r: 5, fill: 'var(--s2)', stroke: 'var(--bg)', 'stroke-width': 2 }, c);
+    svg('text', { x: X(p.t), y: Y(p.b) + 20, 'text-anchor': 'middle', class: 'lbl' }, c).textContent = i + 1;
+  });
+  // hover / keyboard layer
+  const cross = svg('line', { y1: M.t, y2: H - M.b, stroke: 'var(--muted)', 'stroke-width': 1, visibility: 'hidden' }, c);
+  const dots = ['a', 'b'].map((k, i) => svg('circle', { r: 4, fill: i ? 'var(--s2)' : 'var(--s1)', stroke: 'var(--bg)', 'stroke-width': 2, visibility: 'hidden' }, c));
+  const hit = svg('rect', { id: 'plot', x: M.l, y: 0, width: W - M.l - M.r + 4, height: H, fill: 'transparent', tabindex: 0,
+    'aria-label': 'Chart. Use left and right arrow keys to read each trading day.' }, c);
+  let idx = pts.length - 1;
+  const show = i => {
+    idx = Math.max(0, Math.min(pts.length - 1, i));
+    const p = pts[idx], x = X(p.t);
+    cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.setAttribute('visibility', 'visible');
+    ['a', 'b'].forEach((k, j) => { dots[j].setAttribute('cx', x); dots[j].setAttribute('cy', Y(p[k])); dots[j].setAttribute('visibility', 'visible'); });
+    const tip = $('tip'); tip.replaceChildren();
+    el('div', `${date(p.d, true)}${p.first ? ' · week-start' : ''}`, tip).className = 'muted';
+    [['var(--s2)', 'Week-start, cumulative', p.b], ['var(--s1)', 'Tue–Fri, cumulative', p.a]].forEach(([col, l, v]) => {
+      const r = el('div', null, tip); const k = el('span', null, r); k.className = 'key'; k.style.background = col;
+      el('strong', usd(v), r); r.append(' ' + l);
+    });
+    el('div', `This day: ${usd(p.pnl)} on ${usd(p.vol).slice(1)} traded`, tip).className = 'muted';
+    const box = c.getBoundingClientRect(), sx = box.width / W;
+    tip.style.display = 'block';
+    const left = x * sx + 14;
+    tip.style.left = (left + tip.offsetWidth > box.width ? x * sx - tip.offsetWidth - 14 : left) + 'px';
+    tip.style.top = (box.top - c.parentNode.getBoundingClientRect().top + 24) + 'px';  // SVG elements have no offsetTop
+  };
+  const hide = () => { $('tip').style.display = 'none'; cross.setAttribute('visibility', 'hidden'); dots.forEach(d => d.setAttribute('visibility', 'hidden')); };
+  hit.onpointermove = e => {
+    const box = c.getBoundingClientRect(), t = t0 + ((e.clientX - box.left) * W / box.width - M.l) / (W - M.l - M.r) * (t1 - t0);
+    let best = 0;
+    pts.forEach((p, i) => { if (Math.abs(p.t - t) < Math.abs(pts[best].t - t)) best = i; });
+    show(best);
+  };
+  hit.onpointerleave = hide; hit.onblur = hide; hit.onfocus = () => show(idx);
+  hit.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); show(idx + (e.key === 'ArrowRight' ? 1 : -1)); } };
+
+  const leg = $('legend'); leg.replaceChildren();
+  [['var(--s2)', 'Week-start pre-market'], ['var(--s1)', 'Tue–Fri pre-market']].forEach(([col, l]) => {
+    const s = el('span', null, leg); const k = el('span', null, s); k.className = 'key'; k.style.background = col; s.append(l);
+  });
+  $('cap').textContent = `Cumulative LP profit in the ${pool} pool during US pre-market (4:00–9:30 ET), ${date(P.days[0][0], true)} to ${date(last.d, true)}. Numbered dots are the 5 worst week-starts.`;
+
+  rows($('worst'), ['#', 'Week-start', '>LP profit', '>Per $ traded', 'Costliest trades for LPs (Solscan)'],
+    worst.map((d, i) => {
+      const r = wk.find(x => x[0] === d), links = document.createElement('span');
+      P.worst_trades[d].forEach(([tx, p], j) => {
+        if (j) links.append(' · ');
+        const a = el('a', usd(p), links); a.href = 'https://solscan.io/tx/' + tx; a.target = '_blank'; a.rel = 'noopener';
+      });
+      return [i + 1, date(d, true), usd(r[2]), bps(r[2], r[3]), links];
+    }));
+  rows($('all'), ['Day', 'Week-start', '>LP profit', '>Volume', '>Per $ traded'],
+    P.days.map(([d, f, p, v]) => [date(d, true), f ? 'yes' : '', usd(p), usd(v).slice(1), bps(p, v)]));
+  calc();
+}
+
+function calc() {
+  const P = D.pools[pool], L = Math.max(0, +$('liq').value || 0), share = L / P.tvl;
+  const wk = P.days.filter(x => x[1]).map(x => x[2]), rest = P.days.filter(x => !x[1]).map(x => x[2]);
+  const recentStart = P.days.filter(x => x[1]).slice(-12)[0][0];
+  const restRecent = P.days.filter(x => !x[1] && x[0] >= recentStart).map(x => x[2]);
+  const col = (w, r) => [usd(sum(w) / w.length * share), usd(pct(w, 0.05) * share), usd(Math.min(...w) * share), usd(sum(r) / w.length * share)];
+  const a = col(wk, rest), b = col(wk.slice(-12), restRecent);
+  rows($('calc'), ['Your share of LP profit per week', '>Since launch', '>Last 12 weeks'], [
+    ['Week-start pre-market, average', a[0], b[0]],
+    ['Week-start pre-market, 1 week in 20 is worse than', a[1], b[1]],
+    ['Week-start pre-market, worst week', a[2], b[2]],
+    ['Tue–Fri pre-market, average per week', a[3], b[3]],
+  ]);
+  $('calcnote').textContent = `$${L.toLocaleString('en-US')} is ${(share * 100).toFixed(2)}% of the pool's current liquidity (${usd(P.tvl).slice(1)}, CoinGecko). ` +
+    `This assumes your position takes that share of every trade. In a concentrated-liquidity pool a tighter range takes a bigger share of both the fees and the losses. Fee: ${P.trade_fee_bps} bps per swap, LPs keep ${P.lp_fee_bps} bps.`;
+}
+</script>
+</body>
+</html>
