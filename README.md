@@ -55,7 +55,13 @@ There are limits to this. A 15-minute markout isn't an LP's booked P&L, because 
 
 ## Run it yourself
 
-You need Python 3.10+ with numpy and pandas, and a CoinGecko API key on the Analyst plan or higher (`trades/range` needs it).
+To just look at the site, you don't need a key. The data is already in `site/data.json`:
+
+```bash
+python3 -m http.server -d site 8000   # then open http://localhost:8000
+```
+
+To rebuild the data yourself, you need Python 3.10+ with numpy and pandas, and a CoinGecko API key on the Analyst plan or higher (`trades/range` needs it).
 
 ```bash
 pip install numpy pandas
